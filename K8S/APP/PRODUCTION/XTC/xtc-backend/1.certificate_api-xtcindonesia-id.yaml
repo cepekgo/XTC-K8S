@@ -1,0 +1,12 @@
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: api-xtcindonesia-id
+  namespace: envoy-gateway-system
+spec:
+  secretName: api-xtcindonesia-id-tls
+  issuerRef:
+    kind: ClusterIssuer
+    name: letsencrypt
+  dnsNames:
+    - api.xtcindonesia.id
