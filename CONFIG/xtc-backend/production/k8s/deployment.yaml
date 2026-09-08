@@ -23,6 +23,14 @@ spec:
         app: xtc-xtc-backend-app
         tier: backend
     spec:
+      securityContext:
+        fsGroup: 101
+
+      hostAliases:
+      - ip: "10.130.249.217"
+        hostnames:
+        - "mail.xtcindonesia.id"
+
       containers:
       - name: xtc-xtc-backend-app
         image: docker.io/adminayosatu/images:xtc-xtc-backend-production-latest
