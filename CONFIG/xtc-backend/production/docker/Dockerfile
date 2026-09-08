@@ -1,45 +1,127 @@
-# Gunakan image Node.js sebagai basis
-FROM node:24
+# Base image
+FROM node:24-alpine AS base
 
-# Set working directory
+# Install dependencies only when needed
+FROM base AS deps
+RUN apk add --no-cache \
+    libc6-compat \
+    python3 \
+    make \
+    g++ \
+    pkgconfig \
+    cairo-dev \
+    pango-dev \
+    giflib-dev \
+    pixman-dev \
+    libjpeg-turbo-dev \
+    freetype-dev
 WORKDIR /app
 
-# Timezone WIB
-ENV TZ=Asia/Jakarta
-
-# install curl & tar
-RUN apt-get update && apt-get install -y \
-    netcat-openbsd \
-    curl \
-    tzdata\
-    && ln -snf /usr/share/zoneinfo/${TZ} /etc/localtime \
-    && echo ${TZ} > /etc/timezone \
-    && curl -fL https://github.com/fullstorydev/grpcurl/releases/download/v1.9.3/grpcurl_1.9.3_linux_amd64.deb \
-    -o /tmp/grpcurl.deb \
-    && apt install -y /tmp/grpcurl.deb \
-    && rm -f /tmp/grpcurl.deb \
-    && rm -rf /var/lib/apt/lists/*
-
-# Copy file package.json dan package-lock.json
-COPY package*.json ./
+# Copy package files
+COPY package.json ./
 
 # Install dependencies
-RUN npm install
-# RUN npm install class-transformer
+RUN npm install && \
+    npm cache clean --force
 
-# Copy seluruh file proyek ke dalam container
+# Install all dependencies including dev dependencies for build
+FROM base AS builder
+RUN apk add --no-cache \
+    libc6-compat \
+    python3 \
+    make \
+    g++ \
+    pkgconfig \
+    cairo-dev \
+    pango-dev \
+    giflib-dev \
+    pixman-dev \
+    libjpeg-turbo-dev \
+    freetype-dev
+WORKDIR /app
+
+COPY package.json ./
+RUN npm install
+
+# Copy source code
 COPY . .
 
-#COPY .env.production .env
+# set env database
+ENV DATABASE_URL="mysql://dummy:dummy@localhost:3306/dummy"
 
-# Generate Prisma client
+# Generate Prisma Client
 RUN npx prisma generate
 
-# Build aplikasi
+# Build application
 RUN npm run build
 
-# Ekspos port aplikasi
+# Production image
+FROM base AS runner
+WORKDIR /app
+
+# Install necessary runtime dependencies for canvas, native modules, and Prisma
+RUN apk add --no-cache \
+    cairo \
+    pango \
+    giflib \
+    pixman \
+    pangomm \
+    libjpeg-turbo \
+    freetype \
+    openssl \
+    curl\
+    vim
+
+# Install grpcurl
+RUN GRPCURL_VERSION=1.9.3 && \
+    curl -L https://github.com/fullstorydev/grpcurl/releases/download/v${GRPCURL_VERSION}/grpcurl_${GRPCURL_VERSION}_linux_x86_64.tar.gz \
+    | tar -xz -C /usr/local/bin grpcurl && \
+    chmod +x /usr/local/bin/grpcurl    
+
+RUN apk add --no-cache tzdata && \
+    cp /usr/share/zoneinfo/Asia/Jakarta /etc/localtime && \
+    echo "Asia/Jakarta" > /etc/timezone
+
+ENV TZ=Asia/Jakarta
+
+# Create non-root user
+RUN addgroup --system --gid 1001 nodejs && \
+    adduser --system --uid 1001 nestjs
+
+# Create logs directory with proper permissions
+RUN mkdir -p /app/logs && \
+    chown -R nestjs:nodejs /app/logs
+
+# Copy dependencies from deps stage
+COPY --from=deps --chown=nestjs:nodejs /app/node_modules ./node_modules
+
+# Copy built application from builder stage
+#COPY --from=builder --chown=nestjs:nodejs /app/proto ./proto
+COPY --from=builder --chown=nestjs:nodejs /app/dist ./dist
+COPY --from=builder --chown=nestjs:nodejs /app/prisma ./prisma
+COPY --from=builder --chown=nestjs:nodejs /app/scripts ./scripts
+
+# Copy package.json for runtime
+COPY --chown=nestjs:nodejs package.json ./
+
+# Copy tsconfig.json for runtime
+COPY --chown=nestjs:nodejs tsconfig.json ./
+
+# Generate Prisma Client in production
+RUN npx prisma generate
+
+# Set environment for Prisma to use correct binary
+ENV PRISMA_QUERY_ENGINE_LIBRARY=/app/node_modules/.prisma/client/libquery_engine-linux-musl-openssl-3.0.x.so.node
+
+# Switch to non-root user
+USER nestjs
+
+# Expose port
 EXPOSE 3000
 
-# Jalankan aplikasi
-CMD ["npm", "run", "start:prod"]
+# Health check
+#HEALTHCHECK --interval=30s --timeout=3s --start-period=40s --retries=3 \
+#    CMD node -e "require('http').get('http://localhost:3000/health', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})"
+
+# Start application
+CMD ["node", "dist/src/main"]

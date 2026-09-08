@@ -29,7 +29,7 @@ spec:
       hostAliases:
       - ip: "10.130.249.217"
         hostnames:
-        - "mail.xtcindonesia.id"
+        - "mail.ayosatu.id"
 
       containers:
       - name: xtc-xtc-backend-app

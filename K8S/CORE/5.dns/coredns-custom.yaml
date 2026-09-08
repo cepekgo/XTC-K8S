@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: coredns-custom
+  namespace: kube-system
+data:
+  mail.override: |
+    hosts {
+      10.130.249.217 mail.ayosatu.id
+      10.130.249.217 mail.xtcindonesia.id
+      fallthrough
+    }
