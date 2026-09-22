@@ -43,21 +43,21 @@ spec:
           name: grpc
           protocol: TCP
 
-        # startupProbe:
-        #   httpGet:
-        #     path: /api/giat/health
-        #     port: 3000
-        #   periodSeconds: 5
-        #   failureThreshold: 30
+        startupProbe:
+          httpGet:
+            path: /health
+            port: 3000
+          periodSeconds: 5
+          failureThreshold: 30
 
-        # readinessProbe:
-        #   httpGet:
-        #     path: /api/giat/health
-        #     port: 3000
-        #   initialDelaySeconds: 10
-        #   periodSeconds: 5
-        #   timeoutSeconds: 2
-        #   failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 3000
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          timeoutSeconds: 2
+          failureThreshold: 3
 
         volumeMounts:
         - name: env-file

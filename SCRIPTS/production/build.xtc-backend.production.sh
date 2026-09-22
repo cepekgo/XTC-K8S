@@ -45,9 +45,11 @@ git clone -b "$BRANCH" "git@github.com:IT-RIN-AYOSATU/${REPO_NAME}.git"
 
 echo "== Initialize Config ==="
 mkdir -p "$BUILD_PATH"
+mkdir -p "$BUILD_PATH/$BRANCH"
 
 cp "${MASTER_PATH}/CONFIG/$REPO_NAME/$BRANCH/docker/Dockerfile"  "$DEPLOY_PATH/$REPO_NAME"
 cp -r "${MASTER_PATH}/CONFIG/$REPO_NAME/$BRANCH/k8s" "$BUILD_PATH/"
+cp -r "${MASTER_PATH}/CONFIG/$REPO_NAME/$BRANCH/secrets" "$BUILD_PATH/$BRANCH/"
 
 echo "=== Build ==="
 cd "$DEPLOY_PATH/$REPO_NAME"

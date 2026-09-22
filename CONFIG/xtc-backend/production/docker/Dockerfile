@@ -1,127 +1,210 @@
-# Base image
-FROM node:24-alpine AS base
+# =========================================================
+# Base
+# =========================================================
+FROM node:24-bookworm-slim AS base
 
-# Install dependencies only when needed
+
+# =========================================================
+# Dependencies
+# =========================================================
 FROM base AS deps
-RUN apk add --no-cache \
-    libc6-compat \
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
     python3 \
     make \
     g++ \
-    pkgconfig \
-    cairo-dev \
-    pango-dev \
-    giflib-dev \
-    pixman-dev \
-    libjpeg-turbo-dev \
-    freetype-dev
+    pkg-config \
+    libcairo2-dev \
+    libpango1.0-dev \
+    libgif-dev \
+    libpixman-1-dev \
+    libjpeg-dev \
+    libfreetype6-dev \
+    openssl \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 
-# Copy package files
 COPY package.json ./
 
-# Install dependencies
+COPY devops/production/secrets/xtc-prod-firebase-service-account.json ./
+
 RUN npm install && \
     npm cache clean --force
 
-# Install all dependencies including dev dependencies for build
+
+# =========================================================
+# Builder
+# =========================================================
 FROM base AS builder
-RUN apk add --no-cache \
-    libc6-compat \
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
     python3 \
     make \
     g++ \
-    pkgconfig \
-    cairo-dev \
-    pango-dev \
-    giflib-dev \
-    pixman-dev \
-    libjpeg-turbo-dev \
-    freetype-dev
+    pkg-config \
+    libcairo2-dev \
+    libpango1.0-dev \
+    libgif-dev \
+    libpixman-1-dev \
+    libjpeg-dev \
+    libfreetype6-dev \
+    openssl \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 
 COPY package.json ./
+
 RUN npm install
 
-# Copy source code
 COPY . .
 
-# set env database
+# Dummy DATABASE_URL untuk prisma generate
 ENV DATABASE_URL="mysql://dummy:dummy@localhost:3306/dummy"
 
-# Generate Prisma Client
 RUN npx prisma generate
 
-# Build application
 RUN npm run build
 
-# Production image
+
+# =========================================================
+# Production
+# =========================================================
 FROM base AS runner
+
 WORKDIR /app
 
-# Install necessary runtime dependencies for canvas, native modules, and Prisma
-RUN apk add --no-cache \
-    cairo \
-    pango \
-    giflib \
-    pixman \
-    pangomm \
-    libjpeg-turbo \
-    freetype \
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    netcat-openbsd \
+    libcairo2 \
+    libpango-1.0-0 \
+    libgif7 \
+    libpixman-1-0 \
+    libjpeg62-turbo \
+    libfreetype6 \
     openssl \
-    curl\
-    vim
+    curl \
+    vim \
+    ca-certificates \
+    tzdata \
+    && rm -rf /var/lib/apt/lists/*
 
-# Install grpcurl
+
+# =========================================================
+# grpcurl
+# =========================================================
 RUN GRPCURL_VERSION=1.9.3 && \
-    curl -L https://github.com/fullstorydev/grpcurl/releases/download/v${GRPCURL_VERSION}/grpcurl_${GRPCURL_VERSION}_linux_x86_64.tar.gz \
+    curl -fsSL \
+    https://github.com/fullstorydev/grpcurl/releases/download/v${GRPCURL_VERSION}/grpcurl_${GRPCURL_VERSION}_linux_x86_64.tar.gz \
     | tar -xz -C /usr/local/bin grpcurl && \
-    chmod +x /usr/local/bin/grpcurl    
+    chmod +x /usr/local/bin/grpcurl
 
-RUN apk add --no-cache tzdata && \
-    cp /usr/share/zoneinfo/Asia/Jakarta /etc/localtime && \
-    echo "Asia/Jakarta" > /etc/timezone
 
+# =========================================================
+# Timezone
+# =========================================================
 ENV TZ=Asia/Jakarta
 
-# Create non-root user
-RUN addgroup --system --gid 1001 nodejs && \
-    adduser --system --uid 1001 nestjs
 
-# Create logs directory with proper permissions
+# =========================================================
+# User
+# =========================================================
+RUN groupadd --system --gid 1001 nodejs && \
+    useradd --system --uid 1001 \
+    --gid nodejs \
+    --create-home \
+    nestjs
+
+
+# =========================================================
+# Logs
+# =========================================================
 RUN mkdir -p /app/logs && \
     chown -R nestjs:nodejs /app/logs
 
-# Copy dependencies from deps stage
-COPY --from=deps --chown=nestjs:nodejs /app/node_modules ./node_modules
 
-# Copy built application from builder stage
-#COPY --from=builder --chown=nestjs:nodejs /app/proto ./proto
-COPY --from=builder --chown=nestjs:nodejs /app/dist ./dist
-COPY --from=builder --chown=nestjs:nodejs /app/prisma ./prisma
-COPY --from=builder --chown=nestjs:nodejs /app/scripts ./scripts
+# =========================================================
+# Dependencies
+# =========================================================
+COPY --from=deps \
+    --chown=nestjs:nodejs \
+    /app/node_modules \
+    ./node_modules
 
-# Copy package.json for runtime
-COPY --chown=nestjs:nodejs package.json ./
 
-# Copy tsconfig.json for runtime
-COPY --chown=nestjs:nodejs tsconfig.json ./
+# =========================================================
+# Application
+# =========================================================
+COPY --from=builder \
+    --chown=nestjs:nodejs \
+    /app/dist \
+    ./dist
 
-# Generate Prisma Client in production
+COPY --from=builder \
+    --chown=nestjs:nodejs \
+    /app/prisma \
+    ./prisma
+
+COPY --from=builder \
+    --chown=nestjs:nodejs \
+    /app/scripts \
+    ./scripts
+
+COPY --from=builder \
+    --chown=nestjs:nodejs \
+    /app/src \
+    ./src
+
+
+# =========================================================
+# Runtime config
+# =========================================================
+COPY --chown=nestjs:nodejs \
+    package.json \
+    ./
+
+COPY --chown=nestjs:nodejs \
+    tsconfig.json \
+    ./
+
+COPY --chown=nestjs:nodejs \
+    prisma.config.ts \
+    ./
+
+COPY --chown=nestjs:nodejs \
+    devops/production/secrets/xtc-prod-firebase-service-account.json \
+    ./
+
+
+# =========================================================
+# Prisma
+# =========================================================
 RUN npx prisma generate
 
-# Set environment for Prisma to use correct binary
-ENV PRISMA_QUERY_ENGINE_LIBRARY=/app/node_modules/.prisma/client/libquery_engine-linux-musl-openssl-3.0.x.so.node
 
-# Switch to non-root user
+# =========================================================
+# Environment
+# =========================================================
+ENV NODE_ENV=production
+ENV TZ=Asia/Jakarta
+
+
+# =========================================================
+# Security
+# =========================================================
 USER nestjs
 
-# Expose port
+
+# =========================================================
+# Port
+# =========================================================
 EXPOSE 3000
 
-# Health check
-#HEALTHCHECK --interval=30s --timeout=3s --start-period=40s --retries=3 \
-#    CMD node -e "require('http').get('http://localhost:3000/health', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})"
 
-# Start application
+# =========================================================
+# Start
+# =========================================================
 CMD ["node", "dist/src/main"]
