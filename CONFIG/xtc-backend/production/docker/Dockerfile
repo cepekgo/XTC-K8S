@@ -178,6 +178,13 @@ COPY --chown=nestjs:nodejs \
     devops/production/secrets/xtc-prod-firebase-service-account.json \
     ./
 
+COPY --chown=nestjs:nodejs \
+    devops/production/secrets/doku-private-key.pem \
+    ./
+
+COPY --chown=nestjs:nodejs \
+    devops/production/secrets/doku-public-key.pem \
+    ./    
 
 # =========================================================
 # Prisma
