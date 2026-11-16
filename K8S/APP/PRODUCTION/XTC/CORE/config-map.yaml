@@ -1,0 +1,49 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: well-known-files
+  namespace: xtc
+data:
+  assetlinks.json: |
+    [
+      {
+        "relation": [
+          "delegate_permission/common.handle_all_urls"
+        ],
+        "target": {
+          "namespace": "android_app",
+          "package_name": "id.rin.xtcindonesia",
+          "sha256_cert_fingerprints": [
+            "5A:0F:D1:6E:B6:C2:63:4E:45:42:14:DD:76:67:0D:7F:10:78:15:F4:BE:E4:CE:E4:88:FA:77:AB:9D:36:32:D8",
+            "5F:C1:42:9D:12:2D:F5:05:DE:00:D5:96:FC:1E:2A:62:68:F7:BB:43:67:2B:C2:70:D1:EE:A8:19:55:E7:4E:26"
+          ]
+        }
+      }
+    ]
+
+  apple-app-site-association: |
+    {
+      "applinks": {
+        "details": [
+          {
+            "appIDs": [
+              "45Y5STCCJW.id.rin.xtcindonesialive"
+            ],
+            "components": [
+              {
+                "/": "/berita/*"
+              },
+              {
+                "/": "/member/social/users/*"
+              },
+              {
+                "/": "/member/social",
+                "?": {
+                  "post": "*"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
