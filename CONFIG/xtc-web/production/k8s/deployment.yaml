@@ -35,7 +35,11 @@ spec:
         - name: env-file
           mountPath: /app/.env
           subPath: .env
-          readOnly: true          
+          readOnly: true   
+        - name: well-known-files
+          mountPath: /usr/share/nginx/html/.well-known
+          readOnly: true   
+
         resources:
           requests:
             memory: "64Mi"
@@ -49,7 +53,12 @@ spec:
           secretName: xtc-web-env
           items:
           - key: .env
-            path: .env              
+            path: .env
+
+      - name: well-known-files
+        configMap:
+          name: well-known-files
+
       imagePullSecrets:
       - name: dockerlogin
 ---
